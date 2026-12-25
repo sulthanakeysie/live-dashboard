@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startStream } from "../services/streamClient";
 import { validateEvent } from "../utils/validate";
@@ -9,6 +8,8 @@ const MAX_BUFFER = 1000;
 const FLUSH_INTERVAL = 250;
 const INITIAL_RETRY_DELAY = 1000;
 const MAX_RETRY_DELAY = 10000;
+const MAX_RETRIES = 5;
+const STABILITY_DURATION = 10000;
 
 export const useLiveStream = () => {
   const [events, setEvents] = useState<StreamEvent[]>([]);
@@ -18,20 +19,64 @@ export const useLiveStream = () => {
   const bufferRef = useRef<StreamEvent[]>([]);
   const pausedRef = useRef(false);
   const retryCountRef = useRef(0);
+  const connectedRef = useRef(false);
+
+  const connectRef = useRef<(() => void) | null>(null);
+  const stopStreamRef = useRef<(() => void) | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stabilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
-    let stopStream: (() => void) | undefined;
 
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let stabilityTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearRetryTimer = () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+
+    const clearStabilityTimer = () => {
+      if (stabilityTimerRef.current) {
+        clearTimeout(stabilityTimerRef.current);
+        stabilityTimerRef.current = null;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (!active || pausedRef.current) return;
+
+      if (retryCountRef.current >= MAX_RETRIES) {
+        setStatus("error");
+        return;
+      }
+
+      const delay = Math.min(
+        INITIAL_RETRY_DELAY * 2 ** retryCountRef.current,
+        MAX_RETRY_DELAY,
+      );
+
+      retryCountRef.current += 1;
+      setStatus("reconnecting");
+
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+
+        if (!active || pausedRef.current) return;
+
+        connectRef.current?.();
+      }, delay);
+    };
 
     const connect = () => {
-      if (!active) return;
+      if (!active || pausedRef.current || connectedRef.current) return;
 
-      setStatus(pausedRef.current ? "paused" : "connecting");
+      clearRetryTimer();
+      setStatus("connecting");
 
-      stopStream = startStream(
+      connectedRef.current = true;
+
+      stopStreamRef.current = startStream(
         (incomingEvent) => {
           if (!active || pausedRef.current) return;
 
@@ -44,37 +89,51 @@ export const useLiveStream = () => {
 
           bufferRef.current.push(event);
         },
+
         () => {
           if (!active) return;
 
-          stopStream?.();
-          stopStream = undefined;
+          connectedRef.current = false;
 
-          if (stabilityTimer) clearTimeout(stabilityTimer);
+          stopStreamRef.current?.();
+          stopStreamRef.current = null;
 
-          const delay = Math.min(
-            INITIAL_RETRY_DELAY * 2 ** retryCountRef.current,
-            MAX_RETRY_DELAY,
-          );
+          clearStabilityTimer();
 
-          retryCountRef.current += 1;
+          scheduleReconnect();
+        },
 
-          setStatus(pausedRef.current ? "paused" : "reconnecting");
+        (error) => {
+          if (!active) return;
 
-          retryTimer = setTimeout(connect, delay);
+          connectedRef.current = false;
+
+          stopStreamRef.current?.();
+          stopStreamRef.current = null;
+
+          clearStabilityTimer();
+          if (error.message === "FATAL") {
+            setStatus("error");
+            return;
+          }
+
+          scheduleReconnect();
+        },
+
+        {
+          intervalMs: 500,
+          disconnectAfterMs: 15000,
         },
       );
 
-      if (!pausedRef.current) {
-        setStatus("live");
-      }
+      setStatus("live");
 
-      // Reset retry count after a stable connection.
-      stabilityTimer = setTimeout(() => {
+      stabilityTimerRef.current = setTimeout(() => {
         retryCountRef.current = 0;
-      }, 10000);
+      }, STABILITY_DURATION);
     };
 
+    connectRef.current = connect;
     connect();
 
     const flushInterval = setInterval(() => {
@@ -91,18 +150,29 @@ export const useLiveStream = () => {
     return () => {
       active = false;
 
-      stopStream?.();
+      stopStreamRef.current?.();
+      stopStreamRef.current = null;
 
-      if (retryTimer) clearTimeout(retryTimer);
-      if (stabilityTimer) clearTimeout(stabilityTimer);
+      connectedRef.current = false;
+
+      clearRetryTimer();
+      clearStabilityTimer();
 
       clearInterval(flushInterval);
+
       bufferRef.current = [];
+      connectRef.current = null;
     };
   }, []);
 
   const pause = useCallback(() => {
     pausedRef.current = true;
+
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
     setIsPaused(true);
     setStatus("paused");
   }, []);
@@ -110,7 +180,12 @@ export const useLiveStream = () => {
   const resume = useCallback(() => {
     pausedRef.current = false;
     setIsPaused(false);
-    setStatus("live");
+
+    if (connectedRef.current) {
+      setStatus("live");
+    } else {
+      connectRef.current?.();
+    }
   }, []);
 
   return {

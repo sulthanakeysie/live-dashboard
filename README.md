@@ -4,7 +4,7 @@ A real-time monitoring dashboard built with React and TypeScript. A simulated st
 
 ## What you see
 
-- **Connection bar** — status is `connecting`, `live`, `paused`, or `reconnecting`, with a short status line (`Connected`, `Stream paused`, `Connecting...`, or `Connection failed`). Pause stops new events from being accepted; resume continues the current connection.
+- **Connection bar** — status is `connecting`, `live`, `paused`, `reconnecting`, or `error`, with a short status line (`Connected`, `Stream paused`, `Connecting...`, or `Connection failed`). Pause stops new events from being accepted and cancels a pending reconnect. Resume continues an open connection, or starts a new one if the stream is down.
 - **KPI cards** — total events, plus success, warning, and error counts for the events currently kept in memory. Each card also shows a static “vs last 5 min” trend label; those percentages are not calculated from the stream.
 - **Live chart** — a line chart of each retained event’s value (0–100) over time. The “Last 15 minutes” label is display text; the series is the latest events held in memory, not a 15-minute window. Empty state: “Waiting for incoming events...”.
 - **Event distribution** — a donut chart of success, warning, and error counts, with a total in the center and a count plus percentage for each type. Empty state: “No events available”. On wide screens it sits beside the line chart.
@@ -12,18 +12,18 @@ A real-time monitoring dashboard built with React and TypeScript. A simulated st
 
 ## How the stream works
 
-`streamClient` emits a random event about every 500ms, then drops the connection after 15 seconds. `useLiveStream` reconnects with exponential backoff (1s, then doubling, capped at 10s) and resets that delay after the connection stays up for 10 seconds.
+`streamClient` emits a random event every 500ms (`value` from 0 through 100), then ends the connection after 15 seconds. `useLiveStream` treats that as a disconnect and reconnects with exponential backoff (1s, then doubling, capped at 10s). After 5 failed attempts the status becomes `error` and retries stop. A fatal stream error also sets `error` immediately, with no retry. The backoff counter resets after the connection stays up for 10 seconds.
 
-Incoming payloads pass through `validateEvent`. Invalid events are dropped. Valid ones are buffered and flushed into React state every 250ms. The UI keeps the latest 200 events; the buffer itself holds at most 1000 before older buffered items are discarded.
+Incoming payloads pass through `validateEvent`. Invalid events are dropped. A valid event is copied with only `id`, `timestamp`, `type`, `message`, and `value`; any extra fields are discarded. Valid events are buffered and flushed into React state every 250ms. The UI keeps the latest 200 events; the buffer itself holds at most 1000 before older buffered items are discarded.
 
 Each event has:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Unique string, 1–100 characters |
-| `timestamp` | Positive finite number (milliseconds) |
+| `id` | String that is not blank after trimming, at most 100 characters |
+| `timestamp` | Positive finite number (milliseconds), at most 5 minutes ahead of now |
 | `type` | `success`, `warning`, or `error` |
-| `message` | Non-empty string, at most 500 characters |
+| `message` | String that is not blank after trimming, at most 500 characters |
 | `value` | Finite number from 0 to 100 |
 
 ## Project layout
