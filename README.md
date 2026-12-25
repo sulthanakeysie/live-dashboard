@@ -1,12 +1,13 @@
 # Live Dashboard
 
-A real-time monitoring dashboard built with React and TypeScript. A simulated stream feeds events into the UI, which shows connection state, summary counts, a live chart, and a filterable event list.
+A real-time monitoring dashboard built with React and TypeScript. A simulated stream feeds events into the UI, which shows connection state, summary counts, a live chart, an event mix, and a filterable event list.
 
 ## What you see
 
-- **Connection bar** — status is `connecting`, `live`, `paused`, or `reconnecting`. Pause stops new events from being accepted; resume continues the current connection.
-- **KPI cards** — total events, plus success, warning, and error counts for the events currently kept in memory.
-- **Live chart** — a line chart of each event’s numeric value over time.
+- **Connection bar** — status is `connecting`, `live`, `paused`, or `reconnecting`, with a short status line (`Connected`, `Stream paused`, `Connecting...`, or `Connection failed`). Pause stops new events from being accepted; resume continues the current connection.
+- **KPI cards** — total events, plus success, warning, and error counts for the events currently kept in memory. Each card also shows a static “vs last 5 min” trend label; those percentages are not calculated from the stream.
+- **Live chart** — a line chart of each retained event’s value (0–100) over time. The “Last 15 minutes” label is display text; the series is the latest events held in memory, not a 15-minute window. Empty state: “Waiting for incoming events...”.
+- **Event distribution** — a donut chart of success, warning, and error counts, with a total in the center and a count plus percentage for each type. Empty state: “No events available”. On wide screens it sits beside the line chart.
 - **Recent events** — newest first, with a filter for all, success, warning, or error.
 
 ## How the stream works
@@ -29,12 +30,17 @@ Each event has:
 
 ```
 src/
-  App.tsx                 dashboard layout
-  components/             connection bar, KPIs, chart, event table
-  hooks/useLiveStream.ts  connection, pause, buffer, and retry
-  services/streamClient.ts  simulated event source
-  utils/validate.ts       event shape checks
-  types/event.ts          StreamEvent and ConnectionStatus
+  App.tsx                      dashboard layout
+  components/
+    ConnectionBar.tsx        status and pause / resume
+    KpiCards.tsx             summary counts
+    LiveChart.tsx            value-over-time line chart
+    EventDistribution.tsx    success / warning / error donut
+    EventsList.tsx           filterable event table
+  hooks/useLiveStream.ts       connection, pause, buffer, and retry
+  services/streamClient.ts     simulated event source
+  utils/validate.ts            event shape checks
+  types/event.ts               StreamEvent and ConnectionStatus
 ```
 
 ## Stack
