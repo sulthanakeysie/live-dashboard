@@ -41,7 +41,10 @@ src/
   services/streamClient.ts     simulated event source
   utils/validate.ts            event shape checks
   types/event.ts               StreamEvent and ConnectionStatus
+  test/setup.ts                Vitest setup (DOM matchers and cleanup)
 ```
+
+Tests sit next to the code they cover: `utils/validate.test.ts`, `hooks/useLiveStream.test.ts`, and `components/EventsList.test.tsx`.
 
 ## Stack
 
@@ -50,6 +53,17 @@ src/
 - Tailwind CSS 4
 - Recharts
 - Lucide React
+- Vitest, Testing Library, and jsdom
+
+## Tests
+
+Vitest runs in jsdom. `src/test/setup.ts` loads the Testing Library DOM matchers and unmounts rendered components after each test. Mocks are cleared between tests.
+
+| File | What it checks |
+| --- | --- |
+| `validate.test.ts` | Valid events, rejected shapes, blank ids, bad timestamps and values, and extra fields being dropped |
+| `useLiveStream.test.ts` | Live status, accepting events, pause and resume, reconnect, and keeping only the latest 200 events |
+| `EventsList.test.tsx` | Rendering rows, filtering by type, the empty state, and showing message text as text rather than HTML |
 
 ## Prerequisites
 
@@ -69,3 +83,5 @@ npm run dev
 | `npm run build` | Typecheck and build for production |
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run Vitest in watch mode |
+| `npm run test:run` | Run the test suite once |
