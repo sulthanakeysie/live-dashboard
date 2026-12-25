@@ -1,12 +1,19 @@
-import { useMemo } from "react";
-import { Activity, CheckCircle, AlertTriangle, XCircle } from "lucide-react";
+import { memo, useMemo } from "react";
+import {
+  Activity,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  TrendingUp,
+  TrendingDown,
+} from "lucide-react";
 import type { StreamEvent } from "../types/event";
 
 interface KpiCardsProps {
   events: StreamEvent[];
 }
 
-export default function KpiCards({ events }: KpiCardsProps) {
+function KpiCards({ events }: KpiCardsProps) {
   const metrics = useMemo(() => {
     const counts = events.reduce(
       (acc, event) => {
@@ -21,46 +28,79 @@ export default function KpiCards({ events }: KpiCardsProps) {
         title: "Total Events",
         value: events.length,
         icon: Activity,
-        color: "text-blue-600",
+        iconStyle: "bg-blue-50 text-blue-600",
+        trend: "+12.4%",
+        trendUp: true,
       },
       {
         title: "Success",
         value: counts.success,
-        icon: CheckCircle,
-        color: "text-green-600",
+        icon: CheckCircle2,
+        iconStyle: "bg-green-50 text-green-600",
+        trend: "+14.8%",
+        trendUp: true,
       },
       {
         title: "Warnings",
         value: counts.warning,
         icon: AlertTriangle,
-        color: "text-yellow-600",
+        iconStyle: "bg-amber-50 text-amber-600",
+        trend: "+5.0%",
+        trendUp: true,
       },
       {
         title: "Errors",
         value: counts.error,
         icon: XCircle,
-        color: "text-red-600",
+        iconStyle: "bg-red-50 text-red-600",
+        trend: "-8.2%",
+        trendUp: false,
       },
     ];
   }, [events]);
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map(({ title, value, icon: Icon, color }) => (
-        <div
-          key={title}
-          className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">{title}</p>
-            <Icon size={20} className={color} />
-          </div>
+      {metrics.map((metric) => {
+        const Icon = metric.icon;
+        const TrendIcon = metric.trendUp ? TrendingUp : TrendingDown;
 
-          <p className="mt-3 text-2xl font-semibold text-gray-900">
-            {value.toLocaleString()}
-          </p>
-        </div>
-      ))}
+        return (
+          <div
+            key={metric.title}
+            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+          >
+            <div className="flex min-w-0 items-center gap-4">
+              <div className={`shrink-0 rounded-xl p-3 ${metric.iconStyle}`}>
+                <Icon size={25} />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-500">
+                  {metric.title}
+                </p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                  {metric.value.toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            <div className="hidden shrink-0 text-right sm:block">
+              <div
+                className={`flex items-center justify-end gap-1 text-sm font-semibold ${
+                  metric.trendUp ? "text-green-600" : "text-red-600"
+                }`}
+              >
+                <TrendIcon size={15} />
+                {metric.trend}
+              </div>
+              <p className="mt-1 text-xs text-slate-400">vs last 5 min</p>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
+
+export default memo(KpiCards);
